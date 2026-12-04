@@ -1,4 +1,20 @@
 # Changelog for vk_lod_clusters
+* 2026-11-28:
+
+  * `--framecapturedepth 1` writes the depth the HiZ is built from, as raw 32 bit floats, instead of the color of each captured frame. See [docs/camera_paths.md](docs/camera_paths.md#recording-a-video).
+  * `--renderstats 1` logs the clusters and triangles of the compute rasterizer without `--primitiveculling`.
+
+* 2026-11-27:
+
+  * `--cachesuffix` applies when the cache file is saved, it was only used for loading.
+  * Fixed a GPU hang of the compute rasterizer after a camera cut: with one pass culling a cluster could be judged for `--swraster` by last frame's view and reach the compute rasterizer behind the new eye. The compute rasterizer also no longer takes clusters whose triangles near the camera exceed the threshold.
+
+* 2026-11-22:
+
+  * The mesh shaders of the raster and hybrid renderers output one value per triangle, the cluster's index in the draw list and the triangle, instead of the cluster and instance ids and `gl_PrimitiveID`. Less mesh shader output space, the hardware raster of both is 11% faster on junkworld.
+  * `--clusterconfig 6`, clusters of 256 triangles and vertices, is removed: clusters that large suit neither mesh shaders nor ray tracing clusters. Scenes and caches with more than 128 triangles per cluster fail to load.
+  * `--clusterconfig` 7 to 10 build clusters of 84 triangles and 64 vertices, or 126 triangles and 64, 96 or 128 vertices. 84 or 126 triangles and their count fit the NV mesh shader's index output in 256 or 384 bytes, fewer vertices need less output space: against 126 triangles and 128 vertices the hardware raster is 38% (84/64), 33% (126/64) and 19% (126/96) faster on junkworld, with 85%, 94% and 18% more clusters.
+
 * 2026-11-12:
 
   * _"Hybrid blas dedup"_ (`--hybridblasdedup`, on by default) turns on BLAS deduplication for the hybrid renderer, whose visible instances cannot share or merge BLAS. `--blasdedup` no longer applies to it.

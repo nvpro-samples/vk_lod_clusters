@@ -19,11 +19,6 @@ namespace shaderio {
 using namespace glm;
 #define BUFFER_REF(refname) uint64_t
 
-static uint32_t inline adjustClusterProperty(uint32_t in)
-{
-  return (in + 31) & ~31;
-}
-
 #define BUFFER_REF_DECLARE(refname, typ, keywords, alignment)                                                          \
   static_assert(alignof(typ) == alignment || (alignment > alignof(typ) && ((alignment % alignof(typ)) == 0)),          \
                 "Alignment incompatible: " #refname)

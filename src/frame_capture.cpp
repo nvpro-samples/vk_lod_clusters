@@ -63,6 +63,10 @@ void FrameCapture::registerParameters(nvutils::ParameterRegistry& registry)
                &config.fps, 1, 240);
   registry.add({"framecapturewindow", "capture the whole window with its UI instead of the rendered viewport, not headless. default false"},
                &config.window);
+  registry.add({"framecapturedepth",
+                "with framecapture png or jpg: write the depth the HiZ is built from at render resolution, 32 bit floats, "
+                "row by row, in frame_<index>.depth instead of the color. default false"},
+               &config.depth);
   registry.add({"framecaptureqp", "constant quantizer of framecaptureformat 3, lower is better quality. 1..51, default 20"},
                &config.qp, 1, 51);
 }
@@ -325,7 +329,7 @@ void FrameCapture::collect(Slot& slot)
 
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    m_jobs.push_back({std::move(pixels), slot.size, slot.frameIndex, slot.nv12, slot.bgra});
+    m_jobs.push_back({std::move(pixels), slot.size, slot.frameIndex, slot.nv12, slot.bgra, slot.depth, slot.depth24});
   }
   m_jobAdded.notify_one();
 }
@@ -390,7 +394,17 @@ void FrameCapture::cmdFrame(VkCommandBuffer            cmd,
   }
 
   bool bgra = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB;
-  if(!bgra && format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB)
+  // 4 bytes a texel in a copy of each, the 24 bit depths in the low bits
+  bool depth24 = format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_X8_D24_UNORM_PACK32;
+  bool depth = depth24 || format == VK_FORMAT_R32_SFLOAT || format == VK_FORMAT_D32_SFLOAT || format == VK_FORMAT_D32_SFLOAT_S8_UINT;
+  bool hasStencil = format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_D24_UNORM_S8_UINT;
+  if(config.depth && (!depth || config.format > FORMAT_JPG))
+  {
+    LOGE("Frame capture: depth needs a depth format (format %d) and framecaptureformat 0 or 1\n", int(format));
+    config.enabled = false;
+    return;
+  }
+  if(!depth && !bgra && format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB)
   {
     LOGE("Frame capture: the image format %d is not rgba8 or bgra8\n", int(format));
     config.enabled = false;
@@ -456,6 +470,8 @@ void FrameCapture::cmdFrame(VkCommandBuffer            cmd,
   slot.frameIndex = m_framesCopied++;
   slot.nv12       = nv12;
   slot.bgra       = bgra;
+  slot.depth      = depth;
+  slot.depth24    = depth24;
   slot.pending    = true;
 
   if(nv12)
@@ -478,23 +494,29 @@ void FrameCapture::cmdFrame(VkCommandBuffer            cmd,
     return;
   }
 
+  // a depth stencil image changes the layout of both aspects, the copy takes the depth one
+  VkImageAspectFlags copyAspect = depth && format != VK_FORMAT_R32_SFLOAT ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+  VkImageAspectFlags layoutAspects = hasStencil ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) : copyAspect;
+
   nvvk::ImageMemoryBarrierParams toTransfer;
-  toTransfer.image         = image;
-  toTransfer.oldLayout     = layout;
-  toTransfer.newLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-  toTransfer.srcStageMask  = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-  toTransfer.srcAccessMask = 0;
+  toTransfer.image                       = image;
+  toTransfer.oldLayout                   = layout;
+  toTransfer.newLayout                   = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+  toTransfer.srcStageMask                = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+  toTransfer.srcAccessMask               = 0;
+  toTransfer.subresourceRange.aspectMask = layoutAspects;
   nvvk::cmdImageMemoryBarrier(cmd, toTransfer);
 
   VkBufferImageCopy region{};
-  region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.imageSubresource = {copyAspect, 0, 0, 1};
   region.imageExtent      = {size.width, size.height, 1};
   vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, slot.buffer.buffer, 1, &region);
 
   nvvk::ImageMemoryBarrierParams toShader;
-  toShader.image     = image;
-  toShader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-  toShader.newLayout = layout;
+  toShader.image                       = image;
+  toShader.oldLayout                   = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+  toShader.newLayout                   = layout;
+  toShader.subresourceRange.aspectMask = layoutAspects;
   nvvk::cmdImageMemoryBarrier(cmd, toShader);
 
   nvvk::cmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
@@ -651,6 +673,36 @@ void FrameCapture::writerLoop()
 
 bool FrameCapture::writeImage(Job& job)
 {
+  if(job.depth)
+  {
+    if(job.depth24)
+    {
+      // the files hold floats whatever the depth format was
+      uint32_t* texels = reinterpret_cast<uint32_t*>(job.pixels.data());
+      size_t    count  = job.pixels.size() / sizeof(uint32_t);
+      for(size_t i = 0; i < count; i++)
+      {
+        float value = float(texels[i] & 0xFFFFFFu) * (1.0f / 16777215.0f);
+        std::memcpy(&texels[i], &value, sizeof(float));
+      }
+    }
+    std::filesystem::path path = m_directory / fmt::format("frame_{:08}.depth", job.frameIndex);
+    FILE*                 file = nullptr;
+#ifdef _WIN32
+    _wfopen_s(&file, path.c_str(), L"wb");
+#else
+    file = fopen(path.c_str(), "wb");
+#endif
+    bool ok = file && fwrite(job.pixels.data(), 1, job.pixels.size(), file) == job.pixels.size();
+    if(file)
+      fclose(file);
+    if(!ok && m_failed == 0)
+    {
+      LOGE("Frame capture: could not write %s\n", nvutils::utf8FromPath(path).c_str());
+    }
+    return ok;
+  }
+
   // RGBA or BGRA to RGB in place, the alpha channel is not meaningful
   uint8_t* pixels    = job.pixels.data();
   size_t   numPixels = size_t(job.size.width) * job.size.height;
@@ -755,6 +807,11 @@ void FrameCapture::uiSettings()
   }
   PE::Checkbox("Whole window", &config.window, "The window with its UI instead of the rendered viewport");
   PE::Combo("Format", &config.format, "png\0jpg\0video.mp4 (ffmpeg)\0video.h264 (Vulkan Video)\0\0");
+  ImGui::BeginDisabled(config.format > FORMAT_JPG);
+  PE::Checkbox("Depth", &config.depth,
+               "Write the depth the HiZ is built from as 32 bit floats, frame_<index>.depth, at render resolution instead of the "
+               "color. png and jpg formats only");
+  ImGui::EndDisabled();
   if(config.format == FORMAT_FFMPEG)
   {
     if(!ImGui::IsAnyItemActive() || m_ffmpegEdit[0] == 0)

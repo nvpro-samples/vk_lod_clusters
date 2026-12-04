@@ -10,6 +10,7 @@
 #endif
 
 #include <memory>
+#include <string>
 
 #include <nvvk/acceleration_structures.hpp>
 #include <nvvk/compute_pipeline.hpp>
@@ -262,6 +263,8 @@ public:
   uint32_t getMaxBlasBuilds() const { return m_maxBlasBuilds; }
   // the settings after `init` dropped what the device or scene cannot do
   const RendererConfig& getConfig() const { return m_config; }
+  // why `init` failed
+  const std::string& getInitError() const { return m_initError; }
 
   uint32_t getOriginalMaterialID(uint32_t renderMaterialID) const
   {
@@ -308,7 +311,18 @@ protected:
     VkPipeline renderClusterBboxes{};
   };
 
+  // keeps the first, innermost reason
+  bool initFailed(const std::string& reason)
+  {
+    if(m_initError.empty())
+    {
+      m_initError = reason;
+    }
+    return false;
+  }
+
   RendererConfig m_config;
+  std::string    m_initError;
   bool           m_isRaster                = {false};
   uint32_t       m_maxRenderClusters       = 0;
   uint32_t       m_maxTraversalTasks       = 0;

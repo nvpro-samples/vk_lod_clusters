@@ -114,8 +114,12 @@ layout(set = 1, binding = 0) uniform sampler2D bindlessTextures[];
   #endif
   in PrimitiveAttributes
   {
+#if PACKED_PRIMITIVE
+    uint packed;
+#else
     uint clusterID;
     uint instanceID;
+#endif
   }
   INPRIM;
 
@@ -176,12 +180,26 @@ void main()
   // shader does not write the ids, so nothing may read them here either
   uint instanceID = 0;
   uint clusterID  = 0;
+  uint triangleID = 0;
+#elif PACKED_PRIMITIVE
+  // the list the mesh shader drew from
+  uint listIndex  = INPRIM.packed >> PACKED_TRIANGLE_BITS;
+  uint triangleID = INPRIM.packed & ((1u << PACKED_TRIANGLE_BITS) - 1);
+#if HAS_ALPHA_TEST
+  ClusterInfo cinfo = build.renderClusterInfosAlpha.d[listIndex];
+#else
+  ClusterInfo cinfo = build.renderClusterInfos.d[listIndex];
+#endif
+  uint instanceID = cinfo.instanceID;
+  uint clusterID  = cinfo.clusterID;
 #elif USE_PERPRIMITIVE_OUT
   uint instanceID = INPRIM.instanceID;
   uint clusterID  = INPRIM.clusterID;
+  uint triangleID = uint(gl_PrimitiveID);
 #else
   uint instanceID = IN.instanceID;
   uint clusterID  = IN.clusterID;
+  uint triangleID = uint(gl_PrimitiveID);
 #endif
 
   RenderInstance instance = instances[instanceID];
@@ -267,7 +285,7 @@ void main()
                 + gl_BaryCoordEXT.y * oTexCoords.d[triangleIndices.y]
                 + gl_BaryCoordEXT.z * oTexCoords.d[triangleIndices.z];
     #if HAS_ALPHA_TEST
-      uint texIndex = resolveAlphaMaskTextureIndex(instance, clusterRef, gl_PrimitiveID);
+      uint texIndex = resolveAlphaMaskTextureIndex(instance, clusterRef, triangleID);
 
       if(texIndex != 0xFFFF && texture(bindlessTextures[nonuniformEXT(texIndex)], oTexCoord).a < 0.333)
       {
@@ -283,7 +301,7 @@ void main()
   uint materialID = instance.materialID;
   
 #if ALLOW_SHADING
-  materialID = resolveMaterialID(instance, clusterRef, gl_PrimitiveID);
+  materialID = resolveMaterialID(instance, clusterRef, triangleID);
   if(view.visualize == VISUALIZE_LOD || view.visualize == VISUALIZE_GROUP)
   {
     if(view.visualize == VISUALIZE_LOD)
@@ -298,7 +316,7 @@ void main()
   }
   else if(view.visualize == VISUALIZE_TRIANGLE)
   {
-    visData = clusterID * 256 + uint(gl_PrimitiveID);
+    visData = clusterID * 256 + triangleID;
   }
   else if(view.visualize == VISUALIZE_MATERIAL)
   {
@@ -326,7 +344,7 @@ void main()
   {
     //uint triangleCountMinusOne = clusterRef.d.triangleCountMinusOne;
     uint triangleCountMinusOne = CLUSTER_TRIANGLE_COUNT-1;
-    float relative = (float(gl_PrimitiveID) / float(triangleCountMinusOne)) * 0.25 + 0.75;
+    float relative = (float(triangleID) / float(triangleCountMinusOne)) * 0.25 + 0.75;
     out_Color = vec4(colorizeID(visData) * relative, 1.0);
   }
 #endif
@@ -339,7 +357,7 @@ void main()
   uvec2 pixelCoord = uvec2(gl_FragCoord.xy);
   if(pixelCoord == view.mousePosition)
   {
-    uint32_t packedClusterTriangleId = (clusterID << 8) | (gl_PrimitiveID & 0xFF);
+    uint32_t packedClusterTriangleId = (clusterID << 8) | (triangleID & 0xFF);
     atomicMax(readback.clusterTriangleId, packPickingValue(packedClusterTriangleId, gl_FragCoord.z));
     atomicMax(readback.instanceId, packPickingValue(instanceID, gl_FragCoord.z));
     atomicMax(readback.materialId, packPickingValue(materialID, gl_FragCoord.z));

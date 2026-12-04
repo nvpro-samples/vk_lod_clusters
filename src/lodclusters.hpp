@@ -42,9 +42,16 @@ public:
     CLUSTER_96T_96V,
     CLUSTER_128T_128V,
     CLUSTER_128T_256V,
-    CLUSTER_256T_256V,
-    NUM_CLUSTER_CONFIGS,
+    // 6 was 256 triangles, see PACKED_TRIANGLE_BITS.
+    // Appended to keep the --clusterconfig values. The NV mesh shader's indices of 84 or 126 triangles and the count
+    // fit 256 or 384 bytes, fewer vertices need less output space.
+    CLUSTER_84T_64V = 7,
+    CLUSTER_126T_64V,
+    CLUSTER_126T_96V,
+    CLUSTER_126T_128V,
   };
+
+  static constexpr uint32_t NUM_CLUSTER_CONFIGS = 10;
 
   struct ClusterInfo
   {
@@ -438,7 +445,7 @@ private:
   void updateImguiImage();
 
   ClusterConfig findSceneClusterConfig(const SceneConfig& sceneConfig);
-  void          setFromClusterConfig(SceneConfig& sceneConfig, ClusterConfig clusterConfig);
+  void          setFromClusterConfig(SceneConfig& sceneConfig, ClusterConfig& clusterConfig);
   void          updatedSceneGrid(const Scene& scene);
 
   void handleChanges();

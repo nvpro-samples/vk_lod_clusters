@@ -88,6 +88,8 @@ bool RendererHybridClustersLod::initRasterShaders(Resources& res, RenderScene& r
   // the raster pass only writes ids, all shading is in the ray generation
   shaderc::CompileOptions rasterOptions = options;
   rasterOptions.AddMacroDefinition("ALLOW_SHADING", "0");
+  // see PACKED_PRIMITIVE, the list index must fit above the triangle, more clusters pass the ids
+  rasterOptions.AddMacroDefinition("USE_PACKED_PRIMITIVE", m_maxRenderClusters <= (1u << (32 - PACKED_TRIANGLE_BITS)) ? "1" : "0");
   rasterOptions.AddMacroDefinition("USE_DEPTH_ONLY", "0");
   rasterOptions.AddMacroDefinition("ALLOW_VERTEX_TEXCOORDS",
                                    rscene.scene->m_hasVertexTexCoord0 && res.m_supportsBarycentrics ? "1" : "0");

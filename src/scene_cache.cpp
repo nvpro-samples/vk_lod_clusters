@@ -328,7 +328,7 @@ bool Scene::saveCache() const
 
   nvutils::FileReadOverWriteMapping outMapping;
 
-  std::string outFilename = nvutils::utf8FromPath(m_filePath) + ".nvsngeo";
+  std::string outFilename = nvutils::utf8FromPath(m_cacheFilePath);
 
   if(!outMapping.open(outFilename.c_str(), dataOffset))
   {

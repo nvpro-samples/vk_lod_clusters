@@ -590,12 +590,18 @@ bool queryClusterWasVisible(mat4x3 instanceTransform, BBox bbox, inout bool outR
 #endif
 
 #if USE_SW_RASTER
+  // The visibility may come from last frame's view, the raster draws with this frame's. After a camera cut a cluster
+  // in front of the old view can be behind the new one, the sw raster would get vertices behind the eye.
+  if (isVisible && clipBoundsNeedRefresh())
+    intersectFrustum(build.cullViewProjMatrix, bboxMin, bboxMax, instanceTransform, clipMin, clipMax, clipValid, clipExtent);
+
   // check if sw rasterization is okay to use (not near/far clipped and smaller than threshold)
 
   vec3 bboxDim       = bboxMax - bboxMin;
   float relativeSize = swRasterRelativeSize(bbox.longestEdge / length(bboxDim), instanceTransform);
+  float nearEdge     = swRasterNearEdgePixels(bbox.longestEdge, instanceTransform, clipMin.w);
 
-  if (isVisible && clipMin.z > 0 && clipMax.z < 1 && clipValid && !intersectSize(clipExtent, build.swRasterThreshold, relativeSize))
+  if (isVisible && clipMin.z > 0 && clipMax.z < 1 && clipValid && !swRasterLarger(clipExtent, build.swRasterThreshold, relativeSize, nearEdge))
   {
     outRenderClusterSW = true;
   }

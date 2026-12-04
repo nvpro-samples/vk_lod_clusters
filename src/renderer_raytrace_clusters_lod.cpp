@@ -156,7 +156,7 @@ bool RendererRayTraceClustersLod::initShaders(Resources& res, RenderScene& rscen
   // only RendererHybridClustersLod rasterizes, a no-op otherwise
   if(!initRasterShaders(res, rscene, options))
   {
-    return false;
+    return initFailed("raster shaders failed to compile");
   }
 
   if(m_config.useSorting)
@@ -318,14 +318,12 @@ bool RendererRayTraceClustersLod::init(Resources& res, RenderScene& rscene, cons
 
   if(!initShaders(res, rscene))
   {
-    LOGE("RendererRayTraceClustersLod shaders failed\n");
-    return false;
+    return initFailed("shaders failed to compile");
   }
 
   if(!rscene.updateClasRequired(true))
   {
-    LOGE("RendererRayTraceClustersLod rscene.updateClasRequired failed\n");
-    return false;
+    return initFailed("CLAS update failed");
   }
 
   if(rscene.useStreaming)
@@ -356,9 +354,8 @@ bool RendererRayTraceClustersLod::init(Resources& res, RenderScene& rscene, cons
 
     if(!initRayTracingBlas(res, rscene, scratchSize))
     {
-      LOGE("Resources exceeding max buffer allocation size\n");
       deinit(res);
-      return false;
+      return initFailed("resources exceed the max buffer allocation size");
     }
 
     // the PTLAS instances are written later, they need the build data
@@ -368,9 +365,8 @@ bool RendererRayTraceClustersLod::init(Resources& res, RenderScene& rscene, cons
     }
     else if(!initRayTracingPtlas(res, rscene, scratchSize))
     {
-      LOGE("RendererRayTraceClustersLod PTLAS setup failed\n");
       deinit(res);
-      return false;
+      return initFailed("PTLAS setup failed");
     }
 
     // streaming also stores newly built clas in scratch, the ptlas build needs it 256 byte aligned

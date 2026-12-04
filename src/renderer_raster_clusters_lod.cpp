@@ -84,8 +84,7 @@ bool RendererRasterClustersLod::initShaders(Resources& res, RenderScene& rscene)
 {
   if(m_config.useComputeRaster && (m_config.useShading || !m_config.useCulling))
   {
-    LOGW("Compute rasterization requires:  \nshading off == VISUALIZE_VISIBILITY_BUFFER\n  culling on\n\n");
-    return false;
+    return initFailed("compute rasterization requires the visibility buffer and culling");
   }
 
   if(!initBasicShaders(res, rscene, true))
@@ -95,8 +94,8 @@ bool RendererRasterClustersLod::initShaders(Resources& res, RenderScene& rscene)
 
   shaderc::CompileOptions options = res.makeCompilerOptions();
 
-  uint32_t meshletTriangles = shaderio::adjustClusterProperty(rscene.scene->m_maxClusterTriangles);
-  uint32_t meshletVertices  = shaderio::adjustClusterProperty(rscene.scene->m_maxClusterVertices);
+  uint32_t meshletTriangles = rscene.scene->m_maxClusterTriangles;
+  uint32_t meshletVertices  = rscene.scene->m_maxClusterVertices;
   LOGI("mesh shader config: %d triangles %d vertices\n", meshletTriangles, meshletVertices);
 
   options.AddMacroDefinition("SUBGROUP_SIZE", fmt::format("{}", res.m_physicalDeviceInfo.properties11.subgroupSize));
@@ -109,6 +108,7 @@ bool RendererRasterClustersLod::initShaders(Resources& res, RenderScene& rscene)
   options.AddMacroDefinition("USE_SORTING", m_config.useSorting ? "1" : "0");
   options.AddMacroDefinition("USE_CULLING", m_config.useCulling ? "1" : "0");
   options.AddMacroDefinition("USE_PRIMITIVE_CULLING", m_config.useCulling && m_config.usePrimitiveCulling ? "1" : "0");
+  options.AddMacroDefinition("USE_PACKED_PRIMITIVE", "1");
   options.AddMacroDefinition("USE_TWO_PASS_CULLING", m_config.useCulling && m_config.useTwoPassCulling ? "1" : "0");
   options.AddMacroDefinition("USE_TWO_PASS_REJECT_LISTS", m_useRejectLists ? "1" : "0");
   options.AddMacroDefinition("USE_INSTANCE_PRECULL", m_config.useCulling ? "1" : "0");
@@ -206,6 +206,12 @@ bool RendererRasterClustersLod::init(Resources& res, RenderScene& rscene, const 
   m_maxTraversalTasks = 1u << m_config.numTraversalTaskBits;
   m_useRejectLists    = m_config.useCulling && m_config.useTwoPassCulling && m_config.useTwoPassRejectLists;
 
+  // see PACKED_PRIMITIVE, every list index must fit above the triangle
+  if(m_config.numRenderClusterBits > 32 - PACKED_TRIANGLE_BITS)
+  {
+    return initFailed(fmt::format("rasterization supports at most {} render cluster bits", 32 - PACKED_TRIANGLE_BITS));
+  }
+
   // the persistent kernel's Vulkan memory model variant uses device scope atomics
   if(!res.m_physicalDeviceInfo.features12.vulkanMemoryModelDeviceScope)
   {
@@ -214,12 +220,12 @@ bool RendererRasterClustersLod::init(Resources& res, RenderScene& rscene, const 
 
   if(!initShaders(res, rscene))
   {
-    return false;
+    return initFailed("shaders failed to compile");
   }
 
   if(!rscene.updateClasRequired(false))
   {
-    return false;
+    return initFailed("CLAS update failed");
   }
 
   initBasics(res, rscene);

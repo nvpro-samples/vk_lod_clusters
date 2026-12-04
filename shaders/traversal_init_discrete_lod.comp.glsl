@@ -257,8 +257,12 @@ void main()
     #endif
 
     #if USE_SW_RASTER
+      // the sw raster draws with this frame's view, the visibility may come from last frame's
+      if (isVisible && clipBoundsNeedRefresh())
+        intersectFrustum(build.cullViewProjMatrix, geometry.bbox.lo, geometry.bbox.hi, transpose(instance.worldMatrix), clipMin, clipMax, clipValid, clipExtent);
       float relativeSize = swRasterRelativeSize(geometry.bbox.longestEdge, transpose(instance.worldMatrix));
-      if (isVisible && clipValid && clipMin.z > 0 && clipMax.z < 1 && !intersectSize(clipExtent, build.swRasterThreshold, relativeSize))
+      float nearEdge     = swRasterNearEdgePixels(geometry.bbox.longestEdge * length(geometry.bbox.hi - geometry.bbox.lo), transpose(instance.worldMatrix), clipMin.w);
+      if (isVisible && clipValid && clipMin.z > 0 && clipMax.z < 1 && !swRasterLarger(clipExtent, build.swRasterThreshold, relativeSize, nearEdge))
       {
         useSW = true;
       }

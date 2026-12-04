@@ -67,7 +67,7 @@ frame.
 | `seq_streaming.txt` | 10 | streaming against preloaded, the CLAS allocator, async and decoupled transfers |
 | `seq_16bit_dispatch.txt` + `.cfg` | 11 | the 16 bit compute launch grid, on its own denser scene |
 | `seq_rayquery.txt` | 31 | `--rayquery` for ray and path tracing: visualizations, DLSS, optical modes, AO and shadows, hit streaming |
-| `seq_framecapture.txt` | 5 | `--framecapture` png, jpg and Vulkan Video, stopping with frames in flight, the resolved image, a capture still running at exit |
+| `seq_framecapture.txt` | 9 | `--framecapture` png, jpg, depth and Vulkan Video, stopping with frames in flight, the resolved image, a capture still running at exit |
 | `seq_hybrid_*.txt` | 274 | the hybrid path against BLAS reuse, culling, traversal, streaming, ptlas, materials, visualization, limits, `--rayquery` and compute rasterization (on by default, `seq_hybrid_swraster.txt` keeps one without), see `docs/raster_hybrid.md` |
 
 The hybrid files run `--hybridmatchcheck`, which traces the primary ray as well and logs an error when more

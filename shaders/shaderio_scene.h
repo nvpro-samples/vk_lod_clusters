@@ -62,10 +62,17 @@ enum ClusterStateBits
 #define GROUP_CLUSTER_COUNT 32
 #endif
 
-// if we have less triangles than vertices per cluster, store
+// The raster renderer's mesh shaders pass one perprimitive word instead of the ids and gl_PrimitiveID:
+// the cluster's index in the draw's list, shifted, and the triangle. Mesh shader output space limits
+// their occupancy. The raster renderer always enables it, the hybrid renderer when its list fits above the triangle.
+#ifndef USE_PACKED_PRIMITIVE
+#define USE_PACKED_PRIMITIVE 0
+#endif
+
+// if we have less triangles than vertices per cluster, or pack them, store
 // cluster-uniform outputs perprimitive
 #ifndef USE_PERPRIMITIVE_OUT
-#define USE_PERPRIMITIVE_OUT ((CLUSTER_TRIANGLE_COUNT <= CLUSTER_VERTEX_COUNT) && 1)
+#define USE_PERPRIMITIVE_OUT ((CLUSTER_TRIANGLE_COUNT <= CLUSTER_VERTEX_COUNT) || USE_PACKED_PRIMITIVE)
 #endif
 
 // Whether the cluster rasterization mesh shader passes the instance/cluster ids and the
@@ -74,7 +81,12 @@ enum ClusterStateBits
 #define NEEDS_PRIMITIVE_IDS (!USE_DEPTH_ONLY || HAS_ALPHA_TEST)
 #endif
 
+#define PACKED_PRIMITIVE (USE_PACKED_PRIMITIVE && USE_PERPRIMITIVE_OUT && NEEDS_PRIMITIVE_IDS)
+
 #endif
+
+// clusters have at most 1 << PACKED_TRIANGLE_BITS triangles, larger ones fail the scene load
+#define PACKED_TRIANGLE_BITS 7
 
 #define SHADERIO_CLUSTER_TRIANGLE_TWOSIDED (1 << 6)
 #define SHADERIO_CLUSTER_TRIANGLE_ALPHAMASKED (1 << 7)

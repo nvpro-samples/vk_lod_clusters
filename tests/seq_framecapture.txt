@@ -31,6 +31,29 @@ SEQUENCE "capture_jpg_supersample"
 SEQUENCE "capture_off_2"
 --framecapture 0
 
+# the depth the HiZ is built from, raw floats, of the raster and the ray tracing renderer
+SEQUENCE "capture_depth_raster"
+--runcamerapath 0 32
+--renderer 0
+--supersample 1
+--framecapture 1
+--framecapturedir frames_depth_raster
+--framecaptureformat 0
+--framecapturedepth 1
+
+SEQUENCE "capture_depth_off"
+--framecapture 0
+
+SEQUENCE "capture_depth_raytrace"
+--runcamerapath 0 32
+--renderer 1
+--framecapture 1
+--framecapturedir frames_depth_raytrace
+
+SEQUENCE "capture_depth_off_2"
+--framecapture 0
+--framecapturedepth 0
+
 SEQUENCE "capture_vulkan_video"
 --runcamerapath 0 32
 --supersample 1

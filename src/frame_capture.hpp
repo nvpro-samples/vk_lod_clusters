@@ -65,6 +65,8 @@ public:
     int qp = 20;
     // the whole window with its UI instead of the rendered viewport, not headless
     bool window = false;
+    // the depth the HiZ is built from instead of the color, written as 32 bit floats, png and jpg formats only
+    bool depth = false;
   };
 
   Config config;
@@ -79,7 +81,8 @@ public:
   void deinit();
 
   // Collects the frame this cycle copied last time, then copies `image` (in `layout`, left there)
-  // when `config.enabled`. Starts and stops the capture. `format` is an rgba8 or bgra8 format.
+  // when `config.enabled`. Starts and stops the capture. `format` is an rgba8 or bgra8 format, with
+  // `config.depth` R32_SFLOAT or a depth format of 4 bytes a texel.
   // `frameSignal` is what the frame's submit signals, the encode queue waits for it.
   void cmdFrame(VkCommandBuffer            cmd,
                 uint32_t                   cycleIndex,
@@ -91,7 +94,7 @@ public:
                 const nvvk::SemaphoreInfo& frameSignal);
 
   // whether `cmdFrame` takes the swapchain image after the UI was drawn, the choice holds for a capture
-  bool capturesWindow() const { return (m_active ? m_window : config.window) && !m_headless; }
+  bool capturesWindow() const { return (m_active ? m_window : config.window) && !m_headless && !config.depth; }
   // after the frame was submitted, queues the encode of its copy
   void postSubmit();
 
@@ -122,6 +125,8 @@ private:
     uint32_t     frameIndex = 0;
     bool         nv12       = false;
     bool         bgra       = false;
+    bool         depth      = false;
+    bool         depth24    = false;
     bool         pending    = false;
   };
 
@@ -132,6 +137,8 @@ private:
     uint32_t             frameIndex = 0;
     bool                 nv12       = false;
     bool                 bgra       = false;
+    bool                 depth      = false;
+    bool                 depth24    = false;
   };
 
   void start();

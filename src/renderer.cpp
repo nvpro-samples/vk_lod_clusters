@@ -129,8 +129,7 @@ bool Renderer::initBasicShaders(Resources& res, RenderScene& rscene, bool isRast
 
   if(!res.hasShadingPasses())
   {
-    LOGE("Renderer: tonemap or sky bake shaders failed to compile\n");
-    return false;
+    return initFailed("tonemap or sky bake shaders failed to compile");
   }
 
   uint32_t maxPrimitiveOutputs = m_config.useEXTmeshShader ? res.m_meshShaderPropsEXT.maxMeshOutputPrimitives :
@@ -187,7 +186,7 @@ bool Renderer::initBasicShaders(Resources& res, RenderScene& rscene, bool isRast
 
   if(!res.verifyShaders(m_basicShaders))
   {
-    return false;
+    return initFailed("shaders failed to compile");
   }
 
   return true;

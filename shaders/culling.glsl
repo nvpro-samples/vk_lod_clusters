@@ -19,6 +19,13 @@ bool intersectSize(vec4 clipMin, vec4 clipMax, float threshold)
   return any(greaterThan(rect,clipThreshold));
 }
 
+// The clip bounds of a cluster come from last frame's view, except in the second pass which tests with this frame's.
+#if USE_TWO_PASS_CULLING
+#define clipBoundsNeedRefresh() (build.cullPass == 0)
+#else
+#define clipBoundsNeedRefresh() (true)
+#endif
+
 #if USE_SW_RASTER || USE_HYBRID_SW_RASTER
 // clipExtent unclamped, the clamped bounds shrink a cluster at the viewport border
 bool intersectSize(vec2 clipExtent, float threshold, float scale)
@@ -35,6 +42,21 @@ float swRasterRelativeSize(float relativeEdge, mat4x3 worldMatrix)
 {
   vec3 scale = vec3(dot(worldMatrix[0], worldMatrix[0]), dot(worldMatrix[1], worldMatrix[1]), dot(worldMatrix[2], worldMatrix[2]));
   return relativeEdge * sqrt(max(max(scale.x, scale.y), scale.z) / min(min(scale.x, scale.y), scale.z));
+}
+
+// The relative size spreads the edge over the whole projected bbox, a cluster reaching from close to the camera into
+// the distance has its near edges much larger on screen. The longest edge in pixels where the bbox is nearest,
+// `edge` in object space, `wMin` the smallest clip w of the bbox corners.
+float swRasterNearEdgePixels(float edge, mat4x3 worldMatrix, float wMin)
+{
+  vec3  scale     = vec3(dot(worldMatrix[0], worldMatrix[0]), dot(worldMatrix[1], worldMatrix[1]), dot(worldMatrix[2], worldMatrix[2]));
+  float pixelUnit = 0.5 * max(abs(view.projMatrix[0][0]) * view.viewportf.x, abs(view.projMatrix[1][1]) * view.viewportf.y);
+  return edge * sqrt(max(max(scale.x, scale.y), scale.z)) * pixelUnit / max(wMin, 1e-6);
+}
+
+bool swRasterLarger(vec2 clipExtent, float threshold, float scale, float nearEdgePixels)
+{
+  return nearEdgePixels > threshold || intersectSize(clipExtent, threshold, scale);
 }
 #endif
 

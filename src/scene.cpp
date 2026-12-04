@@ -482,6 +482,14 @@ Scene::Result Scene::init(const std::filesystem::path& filePath,
     m_hiClustersCountInstanced += geometry.hiClustersCount;
   }
 
+  // e.g. a cache of the removed 256 triangle clusters
+  if(m_maxClusterTriangles > (1u << PACKED_TRIANGLE_BITS))
+  {
+    LOGE("clusters have %d triangles, at most %d are supported\n", m_maxClusterTriangles, 1 << PACKED_TRIANGLE_BITS);
+    closeCache();
+    return SCENE_RESULT_ERROR;
+  }
+
   {
     // estimate depth of lod tree based on highest detail group count
     uint32_t hiGroups   = m_hiPerGeometryGroups;

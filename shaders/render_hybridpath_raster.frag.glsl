@@ -64,6 +64,13 @@ layout(scalar, binding = BINDINGS_STREAMING_UBO, set = 0) uniform streamingBuffe
 };
 #endif
 
+#if PACKED_PRIMITIVE
+layout(scalar, binding = BINDINGS_SCENEBUILDING_UBO, set = 0) uniform buildBuffer
+{
+  SceneBuilding build;
+};
+#endif
+
 #if HAS_ALPHA_TEST
 layout(set = 1, binding = 0) uniform sampler2D bindlessTextures[];
 #else
@@ -87,8 +94,12 @@ perprimitiveNV
 #endif
 in PrimitiveAttributes
 {
+#if PACKED_PRIMITIVE
+  uint packed;
+#else
   uint clusterID;
   uint instanceID;
+#endif
 }
 INPRIM;
 #else
@@ -118,12 +129,21 @@ layout(early_fragment_tests) in;
 
 void main()
 {
-#if USE_PERPRIMITIVE_OUT
+#if PACKED_PRIMITIVE
+  // the list the mesh shader drew from
+  uint        listIndex  = INPRIM.packed >> PACKED_TRIANGLE_BITS;
+  uint        triangleID = INPRIM.packed & ((1u << PACKED_TRIANGLE_BITS) - 1);
+  ClusterInfo cinfo      = build.hybridClusterInfos.d[listIndex];
+  uint        instanceID = cinfo.instanceID;
+  uint        clusterID  = cinfo.clusterID;
+#elif USE_PERPRIMITIVE_OUT
   uint instanceID = INPRIM.instanceID;
   uint clusterID  = INPRIM.clusterID;
+  uint triangleID = uint(gl_PrimitiveID);
 #else
   uint instanceID = IN.instanceID;
   uint clusterID  = IN.clusterID;
+  uint triangleID = uint(gl_PrimitiveID);
 #endif
 
 #if HAS_ALPHA_TEST && ALLOW_VERTEX_TEXCOORD_0
@@ -133,7 +153,7 @@ void main()
 #else
   Cluster_in clusterRef = Cluster_in(geometries[instance.geometryID].preloadedClusters.d[clusterID]);
 #endif
-  uint texIndex = resolveAlphaMaskTextureIndex(instance, clusterRef, gl_PrimitiveID);
+  uint texIndex = resolveAlphaMaskTextureIndex(instance, clusterRef, triangleID);
   if(texIndex != 0xFFFF)
   {
     vec2s_in oTexCoords = Cluster_getVertexTexCoords(clusterRef);
@@ -163,5 +183,5 @@ void main()
   }
 #endif
 
-  out_VisibilityBuffer = uvec2(instanceID, (clusterID << HYBRIDPATH_VISBUFFER_TRIANGLE_BITS) | uint(gl_PrimitiveID));
+  out_VisibilityBuffer = uvec2(instanceID, (clusterID << HYBRIDPATH_VISBUFFER_TRIANGLE_BITS) | triangleID);
 }

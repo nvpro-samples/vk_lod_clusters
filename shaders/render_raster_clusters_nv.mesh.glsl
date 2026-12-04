@@ -101,8 +101,12 @@ layout(scalar, binding = BINDINGS_STREAMING_SSBO, set = 0) buffer streamingBuffe
 
 layout(location = 0) perprimitiveNV out PrimitiveAttributes
 {
+#if PACKED_PRIMITIVE
+  uint packed;
+#else
   uint clusterID;
   uint instanceID;
+#endif
 }
 OUTPRIM[];
 
@@ -315,11 +319,17 @@ void main()
       gl_PrimitiveIndicesNV[triOut * 3 + 1] = indices.y;
       gl_PrimitiveIndicesNV[triOut * 3 + 2] = indices.z;
 #if NEEDS_PRIMITIVE_IDS
+#if PACKED_PRIMITIVE
+      OUTPRIM[triOut].packed = (workGroupID << PACKED_TRIANGLE_BITS) | tri;
+#else
       gl_MeshPrimitivesNV[triOut].gl_PrimitiveID = int(tri);
 #endif
+#endif
 #if USE_PERPRIMITIVE_OUT && NEEDS_PRIMITIVE_IDS
+#if !PACKED_PRIMITIVE
       OUTPRIM[triOut].instanceID = instanceID;
       OUTPRIM[triOut].clusterID  = clusterID;
+#endif
 #endif
     }
   }

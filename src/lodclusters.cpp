@@ -102,7 +102,7 @@ LodClusters::LodClusters(const Info& info)
                                 &m_sceneGridConfig.gridBits);
   m_info.parameterRegistry->add({"gridunique", "fraction (0..1) of grid copies with their own geometries, 1 = all unique, stresses streaming and memory. default 0"},
                                 &m_sceneGridConfig.uniqueGeometries);
-  m_info.parameterRegistry->add({"clusterconfig", "cluster size: 0 64T_64V, 1 64T_128V, 2 64T_192V, 3 96T_96V, 4 128T_128V, 5 128T_256V, 6 256T_256V. default 4"},
+  m_info.parameterRegistry->add({"clusterconfig", "cluster size: 0 64T_64V, 1 64T_128V, 2 64T_192V, 3 96T_96V, 4 128T_128V, 5 128T_256V, 7 84T_64V, 8 126T_64V, 9 126T_96V, 10 126T_128V. default 4"},
                                 (int*)&m_tweak.clusterConfig);
   m_info.parameterRegistry->add({"clustergroupsize", "clusters per lod group, decimated together and sharing one error. default 32"},
                                 &m_sceneConfig.clusterGroupSize);
@@ -839,8 +839,8 @@ void LodClusters::initRenderer(RendererType rtype)
   config.usePathtrace   = rtype == RENDERER_PATHTRACE_CLUSTERS_LOD || rtype == RENDERER_HYBRID_CLUSTERS_LOD;
   if(m_renderer && !m_renderer->init(m_resources, *m_renderScene, config))
   {
+    LOGE("Renderer init failed: %s\n", m_renderer->getInitError().c_str());
     m_renderer = nullptr;
-    LOGE("Renderer init failed\n");
   }
 
   m_rendererFboChangeID = m_resources.m_fboChangeID;
@@ -1645,6 +1645,11 @@ void LodClusters::appendMemoryReport(std::string& message)
       if(m_rendererConfig.useCulling && m_rendererConfig.usePrimitiveCulling)
       {
         message += fmt::format("Rastered Triangles; {};\n", readback.numRasteredTriangles);
+      }
+      if(m_rendererConfig.useComputeRaster)
+      {
+        message += fmt::format("Enqueued ClustersSW; {};\n", readback.numRenderedClustersSW);
+        message += fmt::format("Enqueued TrianglesSW; {};\n", readback.numRenderedTrianglesSW);
         message += fmt::format("Rastered TrianglesSW; {};\n", readback.numRasteredTrianglesSW);
       }
     }
@@ -1705,8 +1710,9 @@ void LodClusters::saveScreenshot(ScreenshotMode mode, const std::string& filenam
 
 const LodClusters::ClusterInfo LodClusters::s_clusterInfos[NUM_CLUSTER_CONFIGS] = {
     {64, 64, CLUSTER_64T_64V},     {64, 128, CLUSTER_64T_128V},   {64, 192, CLUSTER_64T_192V},
-    {96, 96, CLUSTER_96T_96V},     {128, 128, CLUSTER_128T_128V}, {128, 256, CLUSTER_128T_256V},
-    {256, 256, CLUSTER_256T_256V},
+    {84, 64, CLUSTER_84T_64V},     {96, 96, CLUSTER_96T_96V},     {126, 64, CLUSTER_126T_64V},
+    {126, 96, CLUSTER_126T_96V},   {126, 128, CLUSTER_126T_128V}, {128, 128, CLUSTER_128T_128V},
+    {128, 256, CLUSTER_128T_256V},
 };
 
 LodClusters::ClusterConfig LodClusters::findSceneClusterConfig(const SceneConfig& sceneConfig)
@@ -1720,10 +1726,10 @@ LodClusters::ClusterConfig LodClusters::findSceneClusterConfig(const SceneConfig
     }
   }
 
-  return CLUSTER_256T_256V;
+  return CLUSTER_128T_256V;
 }
 
-void LodClusters::setFromClusterConfig(SceneConfig& sceneConfig, ClusterConfig clusterConfig)
+void LodClusters::setFromClusterConfig(SceneConfig& sceneConfig, ClusterConfig& clusterConfig)
 {
   for(uint32_t i = 0; i < NUM_CLUSTER_CONFIGS; i++)
   {
@@ -1734,6 +1740,10 @@ void LodClusters::setFromClusterConfig(SceneConfig& sceneConfig, ClusterConfig c
       return;
     }
   }
+
+  LOGE("--clusterconfig %d is not supported, using %d\n", int(clusterConfig), int(CLUSTER_128T_128V));
+  clusterConfig = CLUSTER_128T_128V;
+  setFromClusterConfig(sceneConfig, clusterConfig);
 }
 
 // `scene` rather than m_scene: this also runs on the loader thread, where the scene is not
@@ -2539,10 +2549,20 @@ void LodClusters::onRender(VkCommandBuffer cmd)
   {
     nvvk::ProfilerGpuTimer::FrameSection sec = m_profilerGpuTimer.cmdFrameSection(cmd, "Frame Capture");
     const Resources::FrameBuffer&        fb  = m_resources.m_frameBuffer;
-    const nvvk::Image&                   img = fb.useResolved ? fb.imgColorResolved : fb.imgColorLdr;
-    m_frameCapture.cmdFrame(cmd, m_app->getFrameCycleIndex(), img.image, img.descriptor.imageView,
-                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, img.format,
-                            fb.useResolved ? fb.windowSize : fb.targetSize, m_app->getFrameSignalSemaphore());
+    if(m_frameCapture.config.depth)
+    {
+      // the depth the HiZ is built from, in the layout the last transition left it
+      const nvvk::Image& img = fb.imgDepthStencil;
+      m_frameCapture.cmdFrame(cmd, m_app->getFrameCycleIndex(), img.image, img.descriptor.imageView, img.descriptor.imageLayout,
+                              fb.depthStencilFormat, fb.renderSize, m_app->getFrameSignalSemaphore());
+    }
+    else
+    {
+      const nvvk::Image& img = fb.useResolved ? fb.imgColorResolved : fb.imgColorLdr;
+      m_frameCapture.cmdFrame(cmd, m_app->getFrameCycleIndex(), img.image, img.descriptor.imageView,
+                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, img.format,
+                              fb.useResolved ? fb.windowSize : fb.targetSize, m_app->getFrameSignalSemaphore());
+    }
   }
 
   m_resources.endFrame();

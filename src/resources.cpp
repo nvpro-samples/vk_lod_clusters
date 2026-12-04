@@ -561,9 +561,9 @@ void Resources::updateFramebufferRenderSizeDependent(VkCommandBuffer cmd)
     dsImageInfo.arrayLayers       = 1;
     dsImageInfo.samples           = samplesUsed;
     dsImageInfo.tiling            = VK_IMAGE_TILING_OPTIMAL;
-    dsImageInfo.usage             = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    dsImageInfo.flags             = 0;
-    dsImageInfo.initialLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
+    dsImageInfo.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    dsImageInfo.flags         = 0;
+    dsImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
     VkImageViewCreateInfo dsImageViewInfo           = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     dsImageViewInfo.viewType                        = VK_IMAGE_VIEW_TYPE_2D;
